@@ -4,29 +4,35 @@
 
 | Component | Version or value |
 | --- | --- |
-| Plugin | `0.1.2`, adapter code unchanged |
-| RTK | [`1.2.1`](https://github.com/rtk-ai/rtk/releases/tag/v1.2.1) |
-| RTK commit | `d0f0399a5ff8cd1d81325a033f0b2d8864d665f6` |
+| Plugin | `0.1.3` |
+| RTK | [`1.4.0`](https://github.com/rtk-ai/rtk/releases/tag/v1.4.0) |
+| RTK commit | `53db0fe8254ac6589b4c7f8ff8e4d00b880a3a56` |
 | RTK asset | `rtk-x86_64-unknown-linux-musl.tar.gz` |
-| Asset SHA-256 | `75f64525711be935657a6b228d929c24bd9d1ab7d640ea374a8b913e5b5bac05` |
+| Asset SHA-256 | `de84bd34266d0bcf78b7a33c94e603611ad29df3eacf8cc24cec411466d141c9` |
 | Hermes in CI | `0.23.0` (`2bd378ed1b8d6bf2192cb26e0a55ff3091e6bd19`) |
 
-The archive checksum matches the RTK release `checksums.txt`. The staged executable reports `rtk 1.2.1`. CI and the container layer use the same checksum.
+The archive checksum matches the RTK release `checksums.txt`. The staged executable reports `rtk 1.4.0`. CI and the container layer use the same checksum.
 
 To stage the current binary for tests, run these commands from the repository root:
 
 ```bash
 mkdir -p .staging
 curl -fsSL -o .staging/rtk.tar.gz \
-  https://github.com/rtk-ai/rtk/releases/download/v1.2.1/rtk-x86_64-unknown-linux-musl.tar.gz
+  https://github.com/rtk-ai/rtk/releases/download/v1.4.0/rtk-x86_64-unknown-linux-musl.tar.gz
 printf '%s  %s\n' \
-  75f64525711be935657a6b228d929c24bd9d1ab7d640ea374a8b913e5b5bac05 \
+  de84bd34266d0bcf78b7a33c94e603611ad29df3eacf8cc24cec411466d141c9 \
   .staging/rtk.tar.gz | sha256sum -c -
 tar -xzf .staging/rtk.tar.gz -C .staging rtk
 .staging/rtk --version
 ```
 
 See [Development](../README.md#development) for the current test commands.
+
+## RTK 1.4.0 compatibility
+
+The adapter passes the original command as one argument after `rtk rewrite --`. This matches the upstream Hermes hook. The `--` ends RTK option parsing, so the adapter does not replace a standalone `--help` or `-h` with RTK usage text. The integration test checks both commands with the pinned binary. Backend settings and rewrite exit-code handling are unchanged.
+
+The integration suite compares the exit code and output bytes of a failing `git diff` with and without RTK. Tests exercise the real RTK binary with tool fixtures for Jest argument forwarding, grep fallback on files and stdin, and Vitest JSON report handling.
 
 ## Previous evidence: RTK 1.1.0 and Hermes 0.23.0
 

@@ -187,7 +187,7 @@ def _pre_tool_call(tool_name=None, args=None, _allowed_backends=None, **_kwargs)
 
         try:
             result = subprocess.run(
-                [rtk_bin, "rewrite", command],
+                [rtk_bin, "rewrite", "--", command],
                 shell=False,
                 timeout=RTK_REWRITE_TIMEOUT_SECONDS,
                 capture_output=True,

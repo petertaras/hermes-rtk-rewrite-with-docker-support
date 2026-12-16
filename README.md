@@ -2,16 +2,18 @@
 
 A plugin for Hermes Agent. It rewrites `terminal` tool commands with [RTK](https://github.com/rtk-ai/rtk) before they run. RTK output is shorter, so the agent uses fewer tokens.
 
-The plugin is a thin bridge. The RTK program does all the rewrite work (`rtk rewrite`). The plugin calls `rtk rewrite` and gives the result to Hermes. It does not copy any rewrite logic.
+The plugin is a thin bridge. It passes the command after `rtk rewrite --` and gives the result to Hermes. The `--` keeps command text from being read as options to `rtk rewrite`. The plugin does not copy any rewrite logic.
 
 This plugin supports Docker and remote terminal backends. Without this support, a Docker agent can fail with `rtk: command not found`. The next section explains the problem.
 
-- **Plugin version:** 0.1.2 (RTK has its own version number)
-- **Supported:** Hermes >=0.21, RTK 1.2.1
-- **RTK version:** v1.2.1 (tag `v1.2.1`, commit `d0f0399a5ff8cd1d81325a033f0b2d8864d665f6`)
+- **Plugin version:** 0.1.3 (RTK has its own version number)
+- **Supported:** Hermes >=0.21, RTK 1.4.0
+- **RTK version:** v1.4.0 (tag `v1.4.0`, commit `53db0fe8254ac6589b4c7f8ff8e4d00b880a3a56`)
 - **License:** Apache-2.0 (see `LICENSE` and `NOTICE`)
 
 ### Tested
+
+The [CI workflow](.github/workflows/ci.yml) tests plugin 0.1.3 with RTK 1.4.0, Hermes 0.23.0 and Python 3.14. The table records the previous release.
 
 | Environment | Plugin | RTK | Result | Evidence |
 | --- | --- | --- | --- | --- |
@@ -61,12 +63,12 @@ The fix has three parts.
 
    Hermes reads these settings on each call. A profile without this block stays `local` only.
 
-3. **A container layer with RTK.** The file [`container/Containerfile`](container/Containerfile) adds the RTK program to any base image. The program has a fixed version and a checksum (RTK v1.2.1, x86_64 Linux, static). To build an image:
+3. **A container layer with RTK.** The file [`container/Containerfile`](container/Containerfile) adds the RTK program to any base image. The program has a fixed version and a checksum (RTK v1.4.0, x86_64 Linux, static). To build an image:
 
    ```bash
    docker build -f container/Containerfile \
      --build-arg BASE_IMAGE=localhost/my-image:1.0 \
-     -t localhost/my-image:1.0-rtk1.2.1 container/
+     -t localhost/my-image:1.0-rtk1.4.0 container/
    ```
 
    RTK telemetry is off in this image (`RTK_TELEMETRY_DISABLED=1`).
@@ -76,7 +78,7 @@ The fix has three parts.
 ## Install RTK first
 
 Complete this prerequisite before any plugin install method. The plugin does not download or include the RTK binary.
-Use RTK 1.2.1 with plugin 0.1.2. The verified archive and checksum are in [docs/EVIDENCE.md](docs/EVIDENCE.md#pins).
+Use RTK 1.4.0 with plugin 0.1.3. The verified archive and checksum are in [docs/EVIDENCE.md](docs/EVIDENCE.md#pins).
 
 - **Local backend:** Install RTK on the Hermes host. The host needs it for both `rtk rewrite` and rewritten commands.
 - **Docker backend:** Install RTK on the Hermes host and inside the backend image. Use [`container/Containerfile`](container/Containerfile) as described in "The fix".
@@ -86,14 +88,14 @@ Check the host installation:
 
 ```bash
 rtk --version
-# Expected: rtk 1.2.1
+# Expected: rtk 1.4.0
 ```
 
 For Docker, check the image too:
 
 ```bash
 docker run --rm --entrypoint rtk <image> --version
-# Expected: rtk 1.2.1
+# Expected: rtk 1.4.0
 ```
 
 For remote backends, run `rtk --version` in the remote environment too.
@@ -115,7 +117,7 @@ To install the catalog entry in the profile that needs the plugin:
 hermes -p <profile> plugins install rtk-rewrite-docker --enable
 ```
 
-The catalog still pins [an earlier revision](https://github.com/petertaras/hermes-rtk-rewrite-with-docker-support/tree/61701dd6e14c2392f7cebcac68f46680f3a428ee). To install plugin 0.1.2 with RTK 1.2.1, use one of the methods below. A new release here does not change what the catalog installs.
+If the catalog pins an earlier revision, use one of the methods below to install plugin 0.1.3 with RTK 1.4.0. A new release here does not change what the catalog installs.
 
 All methods need RTK on the Hermes host. Docker and remote backends also need RTK and explicit opt-in, as described above.
 
@@ -133,7 +135,7 @@ Two things can stop an install. Neither one is a Docker problem.
 
 1. **The plugin scanner blocks the install.** The scanner gives the verdict `caution` and the reason "community source". The findings are pattern matches on files in this repository:
    - the checksum check in the CI file (`echo "<sha256>  file" | sha256sum -c`)
-   - the call `subprocess.run([rtk, "rewrite", ...])` in `__init__.py`
+   - the call `subprocess.run([rtk_bin, "rewrite", "--", command], ...)` in `__init__.py`
    - the test files that run `git` and `rtk` in a temporary repository
    - README text about `os.environ`
 
@@ -179,14 +181,14 @@ To update, copy the two files again. If needed, enable the plugin again.
 
 If the image has no `rtk`, do not opt in. Docker commands then stay unchanged. The local backend keeps its existing policy.
 
-### Upgrade to 0.1.2
+### Upgrade to 0.1.3
 
-1. Install RTK 1.2.1 on the host, or point `RTK_BIN` to the verified 1.2.1 executable.
+1. Install RTK 1.4.0 on the host, or point `RTK_BIN` to the verified 1.4.0 executable.
 2. For Docker profiles, rebuild the existing base image with `container/Containerfile`.
 3. Install the plugin with the pinned commit command in "Install from GitHub".
-4. Keep the existing backend settings. Opt in to Docker only after the new image contains RTK 1.2.1.
+4. Keep the existing backend settings. Opt in to Docker only after the new image contains RTK 1.4.0.
 5. Replace the old profile container and start a new session.
-6. Check `rtk --version` on the host and through the profile terminal. Both must report `rtk 1.2.1`.
+6. Check the host RTK executable and the profile terminal with `--version`. Both must report `rtk 1.4.0`.
 
 The plugin update does not update host binaries, rebuild images, or replace running containers.
 
@@ -209,6 +211,10 @@ RTK can rewrite individual commands in a chain. A chain uses `&&`, `||`, or `;`.
 | `ls -la && git log -3` | `rtk ls -la && rtk git log -3` |
 | `FOO=1 git status` | `FOO=1 rtk git status` |
 | `cat a.txt \| grep x` | `cat a.txt \| rtk grep x` |
+| `terraform plan` | `rtk terraform plan` |
+| `nix search nixpkgs hello` | `rtk nix search nixpkgs hello` |
+| `ansible-playbook check.yml --check` | `rtk ansible-playbook check.yml --check` |
+| `tofu plan` | `rtk tofu plan` |
 
 RTK handles shell safety as follows:
 
@@ -219,7 +225,7 @@ RTK handles shell safety as follows:
 - A command that RTK has no filter for, for example `echo hi`.
 - A command that starts with `rtk`. It stays as it is.
 
-The results come from `rtk rewrite` v1.2.1. A later RTK version can give different results.
+The results come from `rtk rewrite` v1.4.0. A later RTK version can give different results. The backend must still have the underlying tools installed.
 
 ---
 
@@ -253,7 +259,9 @@ For the full native output, use `rtk bypass <command>`, for example `rtk bypass 
 
 ### Failure output
 
-RTK 1.2.1 has a recall store for output recovery. The default mode is `sqlite`.
+RTK 1.4.0 shows the original Git error message if `git diff` fails.
+
+RTK also has a recall store for output recovery. The default mode is `sqlite`.
 For filters with failure recovery, RTK saves captured output up to the per-entry limit and prints a hint with a content hash.
 Use the hash from that hint in the same backend and as the same user:
 
@@ -285,7 +293,7 @@ Mount that user's `~/.local/share/rtk` directory on persistent storage before co
 Without this mount, a container reset or replacement loses the store.
 If you override `XDG_DATA_HOME` or `RTK_RECALL_DB`, persist the actual store location instead.
 
-See the [RTK 1.2.1 recall documentation](https://github.com/rtk-ai/rtk/blob/d0f0399a5ff8cd1d81325a033f0b2d8864d665f6/docs/guide/getting-started/configuration.md#recall-system).
+See the [RTK 1.4.0 recall documentation](https://github.com/rtk-ai/rtk/blob/53db0fe8254ac6589b4c7f8ff8e4d00b880a3a56/docs/guide/getting-started/configuration.md#recall-system).
 
 ### Companion skill
 
@@ -328,7 +336,7 @@ To remove the plugin, disable it. Then delete the directory `plugins/rtk-rewrite
 
 ## How this plugin differs from the upstream RTK hook
 
-RTK v1.2.1 has its own [Hermes hook](https://github.com/rtk-ai/rtk/blob/d0f0399a5ff8cd1d81325a033f0b2d8864d665f6/hooks/hermes/rtk-rewrite/__init__.py). Its `pre_tool_call` callback does this:
+RTK v1.4.0 has its own [Hermes hook](https://github.com/rtk-ai/rtk/blob/53db0fe8254ac6589b4c7f8ff8e4d00b880a3a56/hooks/hermes/rtk-rewrite/__init__.py). Both hooks pass `--` to `rtk rewrite`. The upstream `pre_tool_call` callback does this:
 
 ```python
 rewritten = result.stdout.strip()
@@ -350,8 +358,8 @@ The upstream authors keep their credit (see `NOTICE`). This plugin adds the back
 - **Unit tests** cover the gate, the setting parser, and the backend detection. They include "an unknown backend never rewrites" and "the settings are read on each call".
 - **Dispatch tests** use the real Hermes plugin code. Each profile gets its terminal settings the same way the gateway sets them. These tests include the multiplexer case: the process environment says `local`, and the profile says `docker`. They also alternate between `local` and `docker` profiles and check that nothing leaks.
 - **Container tests.** The RTK layer builds from a digest-pinned Node base. Real Hermes dispatch produces `rtk read`, and that command runs inside a network-disabled container. The tests also cover the default Docker gate, raw bypass, exit codes and the telemetry opt-out.
-- **RTK integration tests.** These use the pinned RTK executable. They cover rewrite exit codes, compound commands, Cargo prefixes and fallback commands after RTK global flags.
-- **Profile test.** `hermes-lab` ran plugin 0.1.2 with RTK 1.2.1 on the host and in Docker. The chat turn exercised the opted-in rewrites and checked that a failed command kept its exit code. See [Tested](#tested).
+- **RTK integration tests.** These use the pinned RTK executable. They cover rewrite exit codes, compound commands, Cargo prefixes and fallback commands after RTK global flags. They also check standalone help flags, native Git errors, and the Jest, grep and Vitest fixes.
+- **Previous profile test.** `hermes-lab` ran plugin 0.1.2 with RTK 1.2.1 on the host and in Docker. The chat turn exercised the opted-in rewrites and checked that a failed command kept its exit code. See [Tested](#tested).
 
 ---
 
@@ -383,8 +391,8 @@ The full suite also needs a built container image:
 ```bash
 docker build -f container/Containerfile \
   --build-arg BASE_IMAGE=docker.io/library/node@sha256:18a6d90fd60542269850c80ca03b29b1d9b14d6b221ac7ee8e35b0d33ef904bd \
-  -t localhost/hermes-lab-rtk-test:1.2.1 container/
-HERMES_TREE="$PWD/.staging/hermes" RTK_TEST_IMAGE=localhost/hermes-lab-rtk-test:1.2.1 \
+  -t localhost/hermes-lab-rtk-test:1.4.0 container/
+HERMES_TREE="$PWD/.staging/hermes" RTK_TEST_IMAGE=localhost/hermes-lab-rtk-test:1.4.0 \
   .staging/hermes-venv14/bin/python tests/run_tests.py all
 ```
 
