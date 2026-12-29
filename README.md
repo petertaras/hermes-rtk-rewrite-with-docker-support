@@ -11,17 +11,6 @@ This plugin supports Docker and remote terminal backends. Without this support, 
 - **RTK version:** v1.4.0 (tag `v1.4.0`, commit `53db0fe8254ac6589b4c7f8ff8e4d00b880a3a56`)
 - **License:** Apache-2.0 (see `LICENSE` and `NOTICE`)
 
-### Tested
-
-The [CI workflow](.github/workflows/ci.yml) tests plugin 0.1.3 with RTK 1.4.0, Hermes 0.23.0 and Python 3.14. The table records the previous release.
-
-| Environment | Plugin | RTK | Result | Evidence |
-| --- | --- | --- | --- | --- |
-| `hermes-lab`, Docker | 0.1.2 | 1.2.1 on the host and in the container | Plugin Doctor passed. Rewritten `git status` and `ls -la` exited 0. A rewritten `ls` on a missing path kept exit code 2. | Lab run `t_7e3a96e9` on `b0f8082` |
-| GitHub Actions, Hermes 0.23.0 (`2bd378ed1b8d`), Python 3.14 | 0.1.2 | 1.2.1 | Full suite: 62 passed, none skipped. | [CI run on `b0f8082`](https://github.com/petertaras/hermes-rtk-rewrite-with-docker-support/actions/runs/45166172872) |
-
-The supported range is not a test matrix. See [previous test results](docs/EVIDENCE.md#previous-evidence-rtk-110-and-hermes-0230) for earlier releases.
-
 ---
 
 ## The Docker problem and the fix
@@ -359,7 +348,7 @@ The upstream authors keep their credit (see `NOTICE`). This plugin adds the back
 - **Dispatch tests** use the real Hermes plugin code. Each profile gets its terminal settings the same way the gateway sets them. These tests include the multiplexer case: the process environment says `local`, and the profile says `docker`. They also alternate between `local` and `docker` profiles and check that nothing leaks.
 - **Container tests.** The RTK layer builds from a digest-pinned Node base. Real Hermes dispatch produces `rtk read`, and that command runs inside a network-disabled container. The tests also cover the default Docker gate, raw bypass, exit codes and the telemetry opt-out.
 - **RTK integration tests.** These use the pinned RTK executable. They cover rewrite exit codes, compound commands, Cargo prefixes and fallback commands after RTK global flags. They also check standalone help flags, native Git errors, and the Jest, grep and Vitest fixes.
-- **Previous profile test.** `hermes-lab` ran plugin 0.1.2 with RTK 1.2.1 on the host and in Docker. The chat turn exercised the opted-in rewrites and checked that a failed command kept its exit code. See [Tested](#tested).
+- **Previous profile test.** `hermes-lab` ran plugin 0.1.2 with RTK 1.2.1 on the host and in Docker. The chat turn exercised the opted-in rewrites and checked that a failed command kept its exit code.
 
 ---
 
