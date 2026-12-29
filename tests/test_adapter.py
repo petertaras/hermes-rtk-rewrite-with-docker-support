@@ -134,7 +134,7 @@ class AdapterUnitTest(unittest.TestCase):
         with mock.patch.object(self.m.subprocess, "run", _fake_run), \
              mock.patch.object(self.m, "_rtk_bin", lambda: "/opt/rtk"):
             self._call(args={"command": "cat a.txt"})
-        self.assertEqual(captured["argv"], ["/opt/rtk", "rewrite", "cat a.txt"])
+        self.assertEqual(captured["argv"], ["/opt/rtk", "rewrite", "--", "cat a.txt"])
         self.assertIs(captured["kwargs"]["shell"], False)
         self.assertEqual(captured["kwargs"]["timeout"], self.m.RTK_REWRITE_TIMEOUT_SECONDS)
 

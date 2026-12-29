@@ -7,7 +7,7 @@
 #
 #   docker build -f container/Containerfile \
 #     --build-arg BASE_IMAGE=localhost/my-image:1.0 \
-#     -t localhost/my-image:1.0-rtk1.2.1 container/
+#     -t localhost/my-image:1.0-rtk1.4.0 container/
 #
 # x86_64 Linux only (the release asset is a static musl build). The base image
 # needs curl, tar and sha256sum. To change version, update BOTH build args and
@@ -15,8 +15,8 @@
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
-ARG RTK_VERSION=1.2.1
-ARG RTK_SHA256=75f64525711be935657a6b228d929c24bd9d1ab7d640ea374a8b913e5b5bac05
+ARG RTK_VERSION=1.4.0
+ARG RTK_SHA256=de84bd34266d0bcf78b7a33c94e603611ad29df3eacf8cc24cec411466d141c9
 
 # RTK telemetry stays off inside the sandbox (RTK also defaults to "never asked").
 ENV RTK_TELEMETRY_DISABLED=1

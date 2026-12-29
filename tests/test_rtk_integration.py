@@ -1,13 +1,15 @@
 """Integration tests: real pinned RTK rewrite on a harmless temp git fixture.
 
-Uses the staged, checksum-verified RTK v1.2.1 binary (see docs/EVIDENCE.md).
+Uses the staged, checksum-verified RTK binary (see docs/EVIDENCE.md).
 Creates a throwaway git repo as the fixture — never a user repo. Verifies the
 adapter produces a real rewrite, that passthrough stays untouched, and that the
 rewritten command is a meaningful, executable transform with sane exit semantics.
 """
 
+import json
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -64,7 +66,7 @@ class RtkIntegrationTest(unittest.TestCase):
 
     def _rtk_rewrite(self, command):
         return subprocess.run(
-            [str(STAGED_RTK), "rewrite", command],
+            [str(STAGED_RTK), "rewrite", "--", command],
             cwd=self.repo,
             capture_output=True,
             text=True,
@@ -107,12 +109,90 @@ class RtkIntegrationTest(unittest.TestCase):
     def test_passthrough_command_untouched(self):
         self.assertIsNone(self._rewrite("pwd"))
 
+    def test_help_flags_do_not_become_rtk_usage_text(self):
+        for command in ("--help", "-h"):
+            with self.subTest(command=command):
+                self.assertIsNone(self._rewrite(command))
+
     def test_staged_binary_reports_pinned_version(self):
         result = subprocess.run(
             [str(STAGED_RTK), "--version"], capture_output=True, text=True
         )
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout.strip(), "rtk 1.2.1")
+        self.assertEqual(result.stdout.strip(), "rtk 1.4.0")
+
+    def test_git_diff_error_preserves_bytes_and_exit(self):
+        env = {**os.environ, "LC_ALL": "C", "GIT_PAGER": "cat"}
+        args = ["git", "diff", "--", ":(invalid)a.txt"]
+        original = subprocess.run(args, cwd=self.repo, capture_output=True, env=env)
+        rewritten = subprocess.run(
+            [str(STAGED_RTK), *args], cwd=self.repo, capture_output=True, env=env
+        )
+        self.assertNotEqual(original.returncode, 0)
+        self.assertEqual((rewritten.returncode, rewritten.stdout, rewritten.stderr),
+                         (original.returncode, original.stdout, original.stderr))
+
+    def _fake_tool(self, name, script):
+        bindir = self.repo / "bin"
+        bindir.mkdir(exist_ok=True)
+        tool = bindir / name
+        tool.write_text("#!/bin/sh\n" + script)
+        tool.chmod(0o755)
+        return {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}"}
+
+    def test_grep_unsupported_parse_flags_fall_back(self):
+        real_grep = shutil.which("grep")
+        self.assertIsNotNone(real_grep)
+        env = self._fake_tool("grep", '''\
+for arg in "$@"; do
+  case "$arg" in
+    --null|--line-buffered) echo "grep: unrecognized option: $arg" >&2; exit 2 ;;
+  esac
+done
+exec "$RTK_TEST_GREP" "$@"
+''')
+        env["RTK_TEST_GREP"] = real_grep
+        for args, data, expected in ((["hello", "a.txt"], None, b"hello world\n"),
+                                     (["hello"], b"hello stdin\nbye\n", b"hello stdin\n")):
+            with self.subTest(args=args):
+                out = subprocess.run([str(STAGED_RTK), "grep", *args], cwd=self.repo,
+                                     input=data, capture_output=True, env=env)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertEqual(out.stdout, expected)
+
+    def test_jest_positional_run_is_preserved(self):
+        env = self._fake_tool("jest", '''\
+printf '%s\\n' "$@" > args.txt
+printf '%s\\n' '{"numTotalTests":1,"numPassedTests":1,"numFailedTests":0,"numPendingTests":0,"testResults":[]}'
+''')
+        out = subprocess.run([str(STAGED_RTK), "jest", "-t", "run", "src/ok.test.js"],
+                             cwd=self.repo, capture_output=True, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual((self.repo / "args.txt").read_text().splitlines(),
+                         ["--no-watch", "--json", "-t", "run", "src/ok.test.js"])
+
+    def test_vitest_preserves_configured_json_report(self):
+        # Adapted from upstream tests/vitest_report_file_test.rs.
+        report = {"numTotalTests": 3, "numPassedTests": 2, "numFailedTests": 1,
+                  "numPendingTests": 0, "testResults": [{"name": "/repo/math.test.js",
+                  "status": "failed", "message": "", "assertionResults": [{
+                      "fullName": "math adds", "status": "failed",
+                      "failureMessages": ["expected 3 to be 4"]}]}]}
+        (self.repo / "source.json").write_text(json.dumps(report))
+        env = self._fake_tool("vitest", '''\
+printf '%s\\n' "$@" > args.txt
+cp source.json results.json
+printf 'JSON report written to %s/results.json\\n' "$PWD"
+exit 1
+''')
+        out = subprocess.run([str(STAGED_RTK), "vitest"], cwd=self.repo,
+                             capture_output=True, text=True, env=env)
+        self.assertEqual(out.returncode, 1, out.stderr)
+        self.assertEqual(json.loads((self.repo / "results.json").read_text()), report)
+        self.assertNotIn("--outputFile", (self.repo / "args.txt").read_text())
+        self.assertIn("PASS (2) FAIL (1)", out.stdout)
+        self.assertIn("math adds", out.stdout)
+        self.assertNotIn("JSON report written", out.stdout)
 
     def test_rtk_rewrites_each_command_in_a_chain(self):
         command = "cat a.txt && git status"
@@ -184,15 +264,11 @@ class RtkIntegrationTest(unittest.TestCase):
     def test_rtk_rewrite_exit_semantics(self):
         """Confirm the pinned RTK's rewrite exit codes match the adapter's
         documented contract: 3 = rewrite, 1 = passthrough."""
-        rw = subprocess.run(
-            [str(STAGED_RTK), "rewrite", "cat a.txt"], capture_output=True, text=True
-        )
+        rw = self._rtk_rewrite("cat a.txt")
         self.assertEqual(rw.returncode, 3)
         self.assertEqual(rw.stdout.strip(), "rtk read a.txt")
 
-        ps = subprocess.run(
-            [str(STAGED_RTK), "rewrite", "pwd"], capture_output=True, text=True
-        )
+        ps = self._rtk_rewrite("pwd")
         self.assertEqual(ps.returncode, 1)
 
 
